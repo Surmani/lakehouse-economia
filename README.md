@@ -28,6 +28,21 @@ Databricks Free Edition, com arquitetura medalhão, Unity Catalog, MERGE idempot
 
 > De 2000 a 2024, quais países da América Latina conseguiram crescer com a inflação sob controle, e em quais anos o Brasil foi melhor ou pior que a região?
 
+## Mapa de evidências (requisitos da entrega)
+
+| # | Requisito | Onde conferir |
+|---|---|---|
+| 1 | Catálogo `economia` com `bronze`, `silver`, `gold` e o volume `landing` | [notebooks/00_setup.sql](notebooks/00_setup.sql) |
+| 2 | Extração para a landing, em pastas, conferida contra a API | [notebooks/01_extract.py](notebooks/01_extract.py): soma das páginas = `total` da API = 500 por indicador ([Conferências](#conferências-entre-camadas)) |
+| 3 | Bronze parametrizada pelo widget `indicador` | [notebooks/02_bronze.py](notebooks/02_bronze.py): landing, tabela e checkpoint saem do parâmetro. No Job, 4 tasks com o mesmo notebook |
+| 4 | Silver com contrato, `COMMENT`, grão, tipos, escopo contado e `MERGE` com versão | [notebooks/03_silver.py](notebooks/03_silver.py) e [As decisões](#as-decisões): o 2º `MERGE` mexe em 0 linhas |
+| 5 | Pelo menos 3 regras de data quality a partir do dado | [notebooks/03_silver.py](notebooks/03_silver.py) e [Data quality](#data-quality-silver): 4 regras, com a contagem de violações e a ação de cada uma |
+| 6 | Pelo menos 2 tabelas Gold em SQL, com `COMMENT` e conferência contra a Silver | [notebooks/04_gold.sql](notebooks/04_gold.sql): `desempenho_paises` e `brasil_vs_regiao`, e um `raise_error` que falha o Job se a soma divergir |
+| 7 | Repositório no GitHub, pelo Git folder, com commits ao longo do trabalho | histórico da branch `main`, com um commit por etapa |
+| 8 | Job no bundle, com parâmetros do Job e da task, `depends_on` e execução completa | [databricks.yml](databricks.yml) e [Job](#job) |
+| 9 | README com a API, a pergunta, as camadas e as decisões | este arquivo |
+| 10 | Chave de API fora do repositório | a API do Banco Mundial não usa chave. O host do workspace também fica fora (perfil da CLI e `.gitignore`) |
+
 ## O desenho das camadas
 
 ```
@@ -95,19 +110,93 @@ Por isso a regra 4 só marca a linha em vez de tirá-la, e a Gold usa a **median
 
 **Idempotência:** o primeiro MERGE inseriu 1.936 linhas. O segundo, com a mesma Bronze, mexeu em **0** (`num_affected_rows = 0`).
 
+## Limitações conhecidas
+
+- **`lastupdated` é da base inteira, não do registro.** Quando o Banco Mundial republica a base, todas as linhas do indicador ganham versão nova, mesmo as que não mudaram. O `MERGE` atualiza todas, o que é correto, mas não diz quais valores de fato foram revisados.
+- **Dados faltantes da fonte.** Cuba não tem inflação na API, e por isso aparece como `cresceu_com_inflacao_controlada = false`. A Argentina e a Venezuela têm anos de inflação sem dado. A Gold não inventa valor: usa o que existe e mostra a contagem.
+- **Critério da Gold.** "Inflação controlada" (mediana <= 6%) e "crescimento" (média >= 3%) são cortes escolhidos para responder à pergunta, e não uma definição oficial. O Brasil fica fora por pouco nos dois.
+- **Juntar países pela mediana** esconde o tamanho de cada economia: o Brasil e o Haiti pesam igual na mediana da região.
+- **Recorte fixo de 20 países**, definido em `PAISES` no `01_extract.py`. Para incluir outro país, é preciso mudar o código e baixar de novo.
+
 ## Como rodar
 
-1. `notebooks/00_setup.sql`, uma vez: cria o catálogo `economia`, os schemas e os volumes.
-2. Deploy do bundle (`databricks.yml`) e execução do Job `pipeline-economia`:
+### Pré-requisitos
+- Uma conta no [Databricks Free Edition](https://login.databricks.com) (Personal, não o trial).
+- A [Databricks CLI](https://docs.databricks.com/aws/en/dev-tools/cli/install) instalada (versão 0.218 ou mais nova, que tem o `bundle`).
+- Git.
+
+### Passo a passo
+
+1. Clone o repositório:
+
+   ```bash
+   git clone https://github.com/Surmani/lakehouse-economia.git
+   cd lakehouse-economia
+   ```
+
+2. Autentique a CLI no seu workspace. O comando abre o navegador para o login e grava um perfil local em `~/.databrickscfg`, fora do repositório:
+
+   ```bash
+   databricks auth login --host https://<seu-workspace>.cloud.databricks.com --profile lakehouse
+   ```
+
+3. Crie o catálogo, os schemas e os volumes uma vez só: rode o notebook `notebooks/00_setup.sql` no workspace, ou cole os comandos dele no SQL Editor.
+
+4. Valide e faça o deploy do bundle. Ele cria o Job `pipeline-economia` no workspace. Também dá para fazer o deploy sem terminal: abra o `databricks.yml` no Git folder do workspace e use o painel de deploy, ao lado do arquivo.
+   O host do workspace fica no perfil da CLI e não no `databricks.yml`, para o endereço não ir para o repositório público.
+
+   ```bash
+   databricks bundle validate --profile lakehouse
+   databricks bundle deploy --profile lakehouse
+   ```
+
+5. Rode o Job pela CLI, ou em **Jobs & Pipelines › [dev seu_usuario] pipeline-economia › Run now**:
+
+   ```bash
+   databricks bundle run pipeline_economia --profile lakehouse
+   ```
+
+O Job roda em computação serverless e não precisa de cluster. Uma execução completa baixa os 4 indicadores, atualiza as 4 Bronzes, faz o MERGE na Silver e recria as 2 tabelas Gold:
 
 ```
 extract_<indicador> (×4) ──► bronze_<indicador> (×4) ──► silver ──► gold
 ```
 
-- Parâmetros do Job: `ano_inicio`, `ano_fim` e `indicadores`.
-- Parâmetro de cada task de extração e de Bronze: `indicador`.
+| Parâmetro | Nível | Padrão | Para que serve |
+|---|---|---|---|
+| `ano_inicio` | Job | `2000` | primeiro ano pedido à API |
+| `ano_fim` | Job | `2024` | último ano pedido à API |
+| `indicadores` | Job | os 4 códigos | indicadores que a Silver junta |
+| `indicador` | task | um código por task | a fatia da extração e da Bronze |
+
+Rodar o Job de novo não duplica nada. A extração vê que a pasta `lastupdated=` já existe, o Auto Loader não relê arquivo, o MERGE mexe em 0 linhas e a Gold é recriada igual.
+
+### Estrutura
+
+```
+lakehouse-economia/
+├── databricks.yml          # bundle: o Job, os parâmetros e as dependências entre as camadas
+├── notebooks/
+│   ├── 00_setup.sql        # catálogo economia, schemas bronze/silver/gold e volumes
+│   ├── 01_extract.py       # API → landing, com conferência contra o total da API
+│   ├── 02_bronze.py        # Auto Loader, parametrizado por indicador
+│   ├── 03_silver.py        # contrato, data quality e MERGE com versão
+│   └── 04_gold.sql         # 2 tabelas Gold em SQL, com conferência contra a Silver
+├── .gitignore              # ignora .databricks/ (estado local do bundle)
+└── README.md
+```
 
 ## Resultados
+
+### Conferências entre camadas
+
+| Camada | PIB | Inflação | Desemprego | PIB per capita | Total | Como confere |
+|---|---:|---:|---:|---:|---:|---|
+| API (`total` informado) | 500 | 500 | 500 | 500 | 2.000 | metadados da resposta |
+| Landing (soma das páginas) | 500 | 500 | 500 | 500 | 2.000 | = `total` e = 20 países × 25 anos |
+| Bronze (registros nas páginas) | 500 | 500 | 500 | 500 | 2.000 | = landing; 3 arquivos por indicador |
+| Silver (com valor) | 500 | 440 | 500 | 496 | 1.936 | = Bronze − 64 `value: null`; 2º `MERGE` = 0 linhas |
+| Gold (`observacoes`, `paises_com_dado`) | | | | | 1.936 | contagem e soma dos valores = Silver nas duas tabelas |
 
 ### Quem cresceu com inflação controlada? (`gold.desempenho_paises`)
 
@@ -140,4 +229,6 @@ O critério é crescimento médio do PIB >= 3% ao ano e inflação mediana <= 6%
 
 ### Job
 
-_preencher: print do run do Job `pipeline-economia` com todas as tasks verdes._
+_preencher depois do run:_ o print do Job `pipeline-economia` com as 10 tasks verdes fica em [docs/images/job_run.png](docs/images/job_run.png).
+
+![Run do Job com todas as tasks verdes](docs/images/job_run.png)

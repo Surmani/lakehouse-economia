@@ -1,0 +1,12 @@
+# Configuração local da Databricks CLI e do bundle (host do workspace, estado do deploy)
+.databricks/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Editor e sistema
+.vscode/
+.idea/
+.DS_Store
