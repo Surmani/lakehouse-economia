@@ -229,6 +229,13 @@ O critério é crescimento médio do PIB >= 3% ao ano e inflação mediana <= 6%
 
 ### Job
 
-_preencher depois do run:_ o print do Job `pipeline-economia` com as 10 tasks verdes fica em [docs/images/job_run.png](docs/images/job_run.png).
+Deploy feito pela CLI (`databricks bundle validate`, `deploy` e `run` com `--profile lakehouse`). O run completo do Job `[dev] pipeline-economia` terminou com **TERMINATED SUCCESS** e as 10 tasks verdes em cerca de 2 minutos.
+
+Esse run aconteceu com a landing já preenchida e serve como prova de idempotência do pipeline inteiro:
+
+- os 4 extracts terminaram com `sem novidade`, porque o `lastupdated` da API já estava na landing;
+- as bronzes não encontraram arquivos novos (checkpoint do Auto Loader);
+- o MERGE da Silver afetou 0 linhas;
+- a Gold foi recriada e a conferência com a Silver passou.
 
 ![Run do Job com todas as tasks verdes](docs/images/job_run.png)
