@@ -1,0 +1,79 @@
+bundle:
+  name: lakehouse-economia
+
+targets:
+  dev:
+    mode: development
+    default: true
+
+resources:
+  jobs:
+    pipeline_economia:
+      name: pipeline-economia
+      max_concurrent_runs: 1   # um run de cada vez: o de hoje não começa por cima do de ontem
+
+      # Parâmetros do Job: chegam a todas as tasks como widgets de mesmo nome
+      parameters:
+        - name: ano_inicio
+          default: "2000"
+        - name: ano_fim
+          default: "2024"
+        - name: indicadores
+          default: "NY.GDP.MKTP.KD.ZG,FP.CPI.TOTL.ZG,SL.UEM.TOTL.ZS,NY.GDP.PCAP.CD"
+
+      tasks:
+        # ---------- 01 · extração: uma task por indicador (parâmetro da task) ----------
+        - task_key: extract_pib
+          notebook_task:
+            notebook_path: ./notebooks/01_extract.py
+            base_parameters: { indicador: NY.GDP.MKTP.KD.ZG }
+        - task_key: extract_inflacao
+          notebook_task:
+            notebook_path: ./notebooks/01_extract.py
+            base_parameters: { indicador: FP.CPI.TOTL.ZG }
+        - task_key: extract_desemprego
+          notebook_task:
+            notebook_path: ./notebooks/01_extract.py
+            base_parameters: { indicador: SL.UEM.TOTL.ZS }
+        - task_key: extract_pib_per_capita
+          notebook_task:
+            notebook_path: ./notebooks/01_extract.py
+            base_parameters: { indicador: NY.GDP.PCAP.CD }
+
+        # ---------- 02 · bronze: o mesmo notebook, indicador como parâmetro ----------
+        - task_key: bronze_pib
+          depends_on: [{ task_key: extract_pib }]
+          notebook_task:
+            notebook_path: ./notebooks/02_bronze.py
+            base_parameters: { indicador: NY.GDP.MKTP.KD.ZG }
+        - task_key: bronze_inflacao
+          depends_on: [{ task_key: extract_inflacao }]
+          notebook_task:
+            notebook_path: ./notebooks/02_bronze.py
+            base_parameters: { indicador: FP.CPI.TOTL.ZG }
+        - task_key: bronze_desemprego
+          depends_on: [{ task_key: extract_desemprego }]
+          notebook_task:
+            notebook_path: ./notebooks/02_bronze.py
+            base_parameters: { indicador: SL.UEM.TOTL.ZS }
+        - task_key: bronze_pib_per_capita
+          depends_on: [{ task_key: extract_pib_per_capita }]
+          notebook_task:
+            notebook_path: ./notebooks/02_bronze.py
+            base_parameters: { indicador: NY.GDP.PCAP.CD }
+
+        # ---------- 03 · silver: espera todas as bronzes ----------
+        - task_key: silver
+          depends_on:
+            - task_key: bronze_pib
+            - task_key: bronze_inflacao
+            - task_key: bronze_desemprego
+            - task_key: bronze_pib_per_capita
+          notebook_task:
+            notebook_path: ./notebooks/03_silver.py
+
+        # ---------- 04 · gold ----------
+        - task_key: gold
+          depends_on: [{ task_key: silver }]
+          notebook_task:
+            notebook_path: ./notebooks/04_gold.sql
