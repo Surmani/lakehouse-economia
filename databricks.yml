@@ -12,6 +12,13 @@ resources:
       name: pipeline-economia
       max_concurrent_runs: 1   # um run de cada vez: o de hoje não começa por cima do de ontem
 
+      # Agendamento: todo dia às 06:00 (horário de Brasília), deixado PAUSADO de propósito.
+      # Para ligar, basta trocar para UNPAUSED e fazer o deploy de novo.
+      schedule:
+        quartz_cron_expression: "0 0 6 * * ?"
+        timezone_id: America/Sao_Paulo
+        pause_status: PAUSED   # desligado: só roda quando eu mandar
+
       # Parâmetros do Job: chegam a todas as tasks como widgets de mesmo nome
       parameters:
         - name: ano_inicio
@@ -24,18 +31,26 @@ resources:
       tasks:
         # ---------- 01 · extração: uma task por indicador (parâmetro da task) ----------
         - task_key: extract_pib
+          max_retries: 2                     # a API às vezes dá timeout: tenta de novo
+          min_retry_interval_millis: 60000   # esperando 1 minuto entre as tentativas
           notebook_task:
             notebook_path: ./notebooks/01_extract.py
             base_parameters: { indicador: NY.GDP.MKTP.KD.ZG }
         - task_key: extract_inflacao
+          max_retries: 2                     # a API às vezes dá timeout: tenta de novo
+          min_retry_interval_millis: 60000   # esperando 1 minuto entre as tentativas
           notebook_task:
             notebook_path: ./notebooks/01_extract.py
             base_parameters: { indicador: FP.CPI.TOTL.ZG }
         - task_key: extract_desemprego
+          max_retries: 2                     # a API às vezes dá timeout: tenta de novo
+          min_retry_interval_millis: 60000   # esperando 1 minuto entre as tentativas
           notebook_task:
             notebook_path: ./notebooks/01_extract.py
             base_parameters: { indicador: SL.UEM.TOTL.ZS }
         - task_key: extract_pib_per_capita
+          max_retries: 2                     # a API às vezes dá timeout: tenta de novo
+          min_retry_interval_millis: 60000   # esperando 1 minuto entre as tentativas
           notebook_task:
             notebook_path: ./notebooks/01_extract.py
             base_parameters: { indicador: NY.GDP.PCAP.CD }
