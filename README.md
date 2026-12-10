@@ -175,14 +175,16 @@ Rodar o Job de novo não duplica nada. A extração vê que a pasta `lastupdated
 
 ```
 lakehouse-economia/
-├── databricks.yml          # bundle: o Job, os parâmetros e as dependências entre as camadas
+├── databricks.yml                       # bundle: o Job, os parâmetros, as dependências, o agendamento e o retry
 ├── notebooks/
-│   ├── 00_setup.sql        # catálogo economia, schemas bronze/silver/gold e volumes
-│   ├── 01_extract.py       # API → landing, com conferência contra o total da API
-│   ├── 02_bronze.py        # Auto Loader, parametrizado por indicador
-│   ├── 03_silver.py        # contrato, data quality e MERGE com versão
-│   └── 04_gold.sql         # 2 tabelas Gold em SQL, com conferência contra a Silver
-├── .gitignore              # ignora .databricks/ (estado local do bundle)
+│   ├── 00_setup.sql                     # catálogo economia, schemas bronze/silver/gold e volumes
+│   ├── 01_extract.py                    # API → landing, com conferência contra o total da API
+│   ├── 02_bronze.py                     # Auto Loader, parametrizado por indicador
+│   ├── 03_silver.py                     # contrato, data quality e MERGE com versão
+│   └── 04_gold.sql                      # 2 tabelas Gold em SQL, com conferência contra a Silver
+├── Economia América Latina.lvdash.json  # dashboard AI/BI (extra) em cima da Gold
+├── docs/images/                         # prints do run do Job e do dashboard
+├── .gitignore                           # ignora .databricks/ (estado local do bundle)
 └── README.md
 ```
 
