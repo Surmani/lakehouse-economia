@@ -1,0 +1,803 @@
+{
+  "datasets": [
+    {
+      "name": "29f71120",
+      "displayName": "paises",
+      "config": {
+        "version": "1.1",
+        "source": "SELECT\r\n  pais_nome,\r\n  ranking_crescimento,\r\n  crescimento_medio_pct,\r\n  inflacao_mediana_pct,\r\n  desemprego_medio_pct,\r\n  pib_per_capita_inicio_usd,\r\n  pib_per_capita_fim_usd,\r\n  CASE WHEN cresceu_com_inflacao_controlada\r\n       THEN 'Cresceu com inflação controlada'\r\n       ELSE 'Não atingiu o critério' END AS criterio,\r\n  CASE WHEN pais_iso3 = 'BRA' THEN 'Brasil' ELSE 'Outros países' END AS destaque\r\nFROM economia.gold.desempenho_paises",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
+            "displayName": "Count"
+          }
+        ]
+      }
+    },
+    {
+      "name": "1421a49f",
+      "displayName": "brasil_vs_regiao",
+      "config": {
+        "version": "1.1",
+        "source": "SELECT\r\n  ano,\r\n  CASE indicador_id\r\n    WHEN 'NY.GDP.MKTP.KD.ZG' THEN 'Crescimento do PIB (%)'\r\n    WHEN 'FP.CPI.TOTL.ZG'    THEN 'Inflação (%)'\r\n    WHEN 'SL.UEM.TOTL.ZS'    THEN 'Desemprego (%)'\r\n    WHEN 'NY.GDP.PCAP.CD'    THEN 'PIB per capita (US$)'\r\n  END                       AS indicador,\r\n  valor_brasil              AS brasil,\r\n  mediana_regiao            AS mediana_regiao,\r\n  diferenca_brasil_mediana,\r\n  brasil_acima_da_mediana\r\nFROM economia.gold.brasil_vs_regiao",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
+            "displayName": "Count"
+          }
+        ]
+      }
+    },
+    {
+      "name": "b777a264",
+      "displayName": "kpis",
+      "config": {
+        "version": "1.1",
+        "source": "SELECT\r\n  (SELECT ranking_crescimento FROM economia.gold.desempenho_paises WHERE pais_iso3 = 'BRA') AS posicao_brasil_crescimento,\r\n  (SELECT count_if(brasil_acima_da_mediana) FROM economia.gold.brasil_vs_regiao\r\n    WHERE indicador_id = 'NY.GDP.MKTP.KD.ZG')                                                AS anos_pib_acima_mediana,\r\n  (SELECT count_if(brasil_acima_da_mediana) FROM economia.gold.brasil_vs_regiao\r\n    WHERE indicador_id = 'FP.CPI.TOTL.ZG')                                                   AS anos_inflacao_acima_mediana,\r\n  (SELECT count_if(cresceu_com_inflacao_controlada) FROM economia.gold.desempenho_paises)  AS paises_no_criterio,\r\n  (SELECT count(*) FROM economia.silver.indicadores_pais_ano)                               AS observacoes_silver,\r\n  (SELECT count_if(dq_valor_extremo) FROM economia.silver.indicadores_pais_ano)             AS flags_dq",
+        "dimensions": [
+          {
+            "expr": "source.*"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
+            "displayName": "Count"
+          }
+        ]
+      }
+    }
+  ],
+  "pages": [
+    {
+      "name": "149e93f2",
+      "displayName": "Paises",
+      "layout": [
+        {
+          "widget": {
+            "name": "crescimento-medio-do-pib-2000-2024-percent",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "29f71120",
+                  "fields": [
+                    {
+                      "name": "destaque",
+                      "expression": "`destaque`"
+                    },
+                    {
+                      "name": "pais_nome",
+                      "expression": "`pais_nome`"
+                    },
+                    {
+                      "name": "sum(crescimento_medio_pct)",
+                      "expression": "SUM(`crescimento_medio_pct`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Crescimento médio do PIB 2000–2024 (%)",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "pais_nome",
+                  "axis": {
+                    "title": "País"
+                  },
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "y-reversed"
+                    }
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(crescimento_medio_pct)",
+                  "axis": {
+                    "title": "Crescimento médio (%)"
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "destaque",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "natural-order"
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "crescimento-inflacao-por-pais-2000-2024",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "29f71120",
+                  "fields": [
+                    {
+                      "name": "criterio",
+                      "expression": "`criterio`"
+                    },
+                    {
+                      "name": "pais_nome",
+                      "expression": "`pais_nome`"
+                    },
+                    {
+                      "name": "inflacao_mediana_pct",
+                      "expression": "`inflacao_mediana_pct`"
+                    },
+                    {
+                      "name": "crescimento_medio_pct",
+                      "expression": "`crescimento_medio_pct`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Crescimento × inflação por país (2000–2024)",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "scatter",
+              "encodings": {
+                "x": {
+                  "fieldName": "inflacao_mediana_pct",
+                  "axis": {
+                    "title": "inflacao mediana"
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "crescimento_medio_pct",
+                  "axis": {
+                    "title": "crescimento medio"
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "criterio",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                },
+                "extra": [
+                  {
+                    "fieldName": "pais_nome"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 12,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "brasil-mediana-america-latina",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "1421a49f",
+                  "fields": [
+                    {
+                      "name": "ano",
+                      "expression": "`ano`"
+                    },
+                    {
+                      "name": "sum(brasil)",
+                      "expression": "SUM(`brasil`)"
+                    },
+                    {
+                      "name": "sum(mediana_regiao)",
+                      "expression": "SUM(`mediana_regiao`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Brasil × mediana da América Latina",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "ano",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "sum(brasil)",
+                      "displayName": "Brasil"
+                    },
+                    {
+                      "fieldName": "sum(mediana_regiao)",
+                      "displayName": "Mediana da Região"
+                    }
+                  ],
+                  "axis": {
+                    "title": "Valor"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 16,
+            "width": 12,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "indicador",
+            "queries": [
+              {
+                "name": "dashboards/01f1f379fa3417d8a51809c37e423013/datasets/01f1f37a67ed1cb2a91b1cbf650333c2_indicador",
+                "query": {
+                  "datasetName": "1421a49f",
+                  "fields": [
+                    {
+                      "name": "indicador",
+                      "expression": "`indicador`"
+                    },
+                    {
+                      "name": "indicador_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Indicador",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "indicador",
+                    "queryName": "dashboards/01f1f379fa3417d8a51809c37e423013/datasets/01f1f37a67ed1cb2a91b1cbf650333c2_indicador"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "posicao-brasil-crescimento-20",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "b777a264",
+                  "fields": [
+                    {
+                      "name": "sum(posicao_brasil_crescimento)",
+                      "expression": "SUM(`posicao_brasil_crescimento`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Posição do Brasil em crescimento (de 20)",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(posicao_brasil_crescimento)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "a60d2539",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "b777a264",
+                  "fields": [
+                    {
+                      "name": "sum(anos_pib_acima_mediana)",
+                      "expression": "SUM(`anos_pib_acima_mediana`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "<span style=\"font-size: 10px;\">Anos com PIB do Brasil acima da mediana (de 25)</span>",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(anos_pib_acima_mediana)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 3,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "e191946d",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "b777a264",
+                  "fields": [
+                    {
+                      "name": "sum(anos_inflacao_acima_mediana)",
+                      "expression": "SUM(`anos_inflacao_acima_mediana`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Anos com inflação do Brasil acima da mediana (de 25)",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(anos_inflacao_acima_mediana)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 3,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "d2ca1431",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "b777a264",
+                  "fields": [
+                    {
+                      "name": "sum(paises_no_criterio)",
+                      "expression": "SUM(`paises_no_criterio`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Países que cresceram com inflação controlada",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(paises_no_criterio)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 3,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "ef35879c",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "b777a264",
+                  "fields": [
+                    {
+                      "name": "sum(observacoes_silver)",
+                      "expression": "SUM(`observacoes_silver`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Observações na Silver",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(observacoes_silver)",
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 3,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "e8149a47",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "b777a264",
+                  "fields": [
+                    {
+                      "name": "sum(flags_dq)",
+                      "expression": "SUM(`flags_dq`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Valores extremos sinalizados (DQ)",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(flags_dq)"
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 3,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "detalhe-por-pais-2000-2024",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "29f71120",
+                  "fields": [
+                    {
+                      "name": "ranking_crescimento",
+                      "expression": "`ranking_crescimento`"
+                    },
+                    {
+                      "name": "pais_nome",
+                      "expression": "`pais_nome`"
+                    },
+                    {
+                      "name": "crescimento_medio_pct",
+                      "expression": "`crescimento_medio_pct`"
+                    },
+                    {
+                      "name": "inflacao_mediana_pct",
+                      "expression": "`inflacao_mediana_pct`"
+                    },
+                    {
+                      "name": "desemprego_medio_pct",
+                      "expression": "`desemprego_medio_pct`"
+                    },
+                    {
+                      "name": "pib_per_capita_inicio_usd",
+                      "expression": "`pib_per_capita_inicio_usd`"
+                    },
+                    {
+                      "name": "pib_per_capita_fim_usd",
+                      "expression": "`pib_per_capita_fim_usd`"
+                    },
+                    {
+                      "name": "criterio",
+                      "expression": "`criterio`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "ASC",
+                      "expression": "`ranking_crescimento`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Detalhe por país (2000–2024)",
+                  "fields": []
+                }
+              },
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "ranking_crescimento"
+                  },
+                  {
+                    "fieldName": "pais_nome"
+                  },
+                  {
+                    "fieldName": "crescimento_medio_pct"
+                  },
+                  {
+                    "fieldName": "inflacao_mediana_pct"
+                  },
+                  {
+                    "fieldName": "desemprego_medio_pct"
+                  },
+                  {
+                    "fieldName": "pib_per_capita_inicio_usd",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 0
+                      },
+                      "hideGroupSeparator": true
+                    }
+                  },
+                  {
+                    "fieldName": "pib_per_capita_fim_usd",
+                    "format": {
+                      "type": "number-plain",
+                      "abbreviation": "none",
+                      "decimalPlaces": {
+                        "type": "exact",
+                        "places": 0
+                      },
+                      "hideGroupSeparator": true
+                    }
+                  },
+                  {
+                    "fieldName": "criterio"
+                  }
+                ],
+                "rowOrder": [
+                  {
+                    "by": "column",
+                    "field": {
+                      "index": 0
+                    }
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 20,
+            "width": 12,
+            "height": 12
+          }
+        },
+        {
+          "widget": {
+            "name": "0271c13f",
+            "spec": {
+              "widgetType": "text",
+              "version": 1,
+              "encodings": {
+                "text": {
+                  "lines": [
+                    "# Brasil × América Latina, 2000–2024\n",
+                    "\n",
+                    "Crescimento, inflação, desemprego e PIB per capita de 20 países · Fonte: API do Banco Mundial · camada Gold do lakehouse `economia`"
+                  ],
+                  "fields": []
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 3
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    },
+    "applyModeEnabled": false
+  }
+}
