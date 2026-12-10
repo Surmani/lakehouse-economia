@@ -239,3 +239,21 @@ Esse run aconteceu com a landing já preenchida e serve como prova de idempotên
 - a Gold foi recriada e a conferência com a Silver passou.
 
 ![Run do Job com todas as tasks verdes](docs/images/job_run.png)
+
+O Job também tem **agendamento diário às 06:00** (horário de Brasília), deixado **pausado** de propósito para não consumir a cota da Free Edition, e **retry** nas 4 extrações (2 tentativas, com 1 minuto de intervalo), porque a API do Banco Mundial às vezes dá timeout. Os dois estão no `databricks.yml`.
+
+### Dashboard (extra)
+
+Dashboard AI/BI no próprio Databricks, salvo no repositório como [`Economia América Latina.lvdash.json`](Economia%20Am%C3%A9rica%20Latina.lvdash.json). Ele lê só as tabelas Gold, e os contadores da Silver servem de conferência.
+
+- **KPIs**: o Brasil é o 14º de 20 em crescimento, ficou acima da mediana do PIB em 9 de 25 anos e acima da mediana da inflação em 18 de 25; 12 países cresceram com inflação controlada; a Silver tem 1.936 observações, com 17 valores extremos sinalizados.
+- **Ranking de crescimento**: barras por país, com o Brasil destacado.
+- **Crescimento × inflação**: dispersão que separa os países que atingiram o critério.
+- **Brasil × mediana da região**: linhas por ano, com filtro de indicador.
+- **Detalhe por país**: tabela com todos os indicadores.
+
+![Dashboard: título, KPIs e ranking de crescimento](docs/images/dashboard_1.png)
+
+![Dashboard: crescimento × inflação e Brasil × mediana da região](docs/images/dashboard_2.png)
+
+![Dashboard: detalhe por país](docs/images/dashboard_3.png)
